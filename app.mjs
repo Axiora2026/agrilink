@@ -1,6 +1,7 @@
 import { draftListing } from './listing.mjs';
 import { samples, categories, categoryFor } from './samples.mjs';
 import { connect } from './market.mjs';
+import { roles, splitFare, updatePool } from './pools.mjs';
 
 const key = 'agrilink-demo-v1';
 const preferencesKey = 'agrilink-preferences-v1';
@@ -11,6 +12,21 @@ try {
 let state;
 let category = 'All produce';
 let shared = null;
+let account = null;
+let demo = false;
+const profileKey = 'agrilink-profiles-v1';
+const sessionKey = 'agrilink-profile-session';
+let profiles = [];
+
+function titleCase(value) {
+  return value[0].toUpperCase() + value.slice(1);
+}
+
+function canSeeOrder(order) {
+  if (account.role === 'buyer') return order.buyerId === account.id;
+  if (account.role === 'farmer') return state.listings.some((listing) => listing.id === order.listingId && listing.owner === account.id);
+  return order.destination && (!order.accepted || order.transporterId === account.id);
+}
 try {
   state = JSON.parse(localStorage.getItem(key)) ?? { listings: samples, enquiries: [] };
 } catch {
@@ -62,13 +78,14 @@ async function save(message, change) {
 }
 
 function applyLocal({ type, data, id }) {
-  if (type === 'listing') state.listings.unshift(data);
-  if (type === 'enquiry') state.enquiries.unshift(data);
+  if (type.startsWith('pool-')) return updatePool(state, { type, data, id }, account);
+  if (type === 'listing') state.listings.unshift({ ...data, owner: account.id });
+  if (type === 'enquiry') state.enquiries.unshift({ ...data, buyerId: account.id });
   if (type === 'edit-listing') Object.assign(state.listings.find((item) => item.id === id), data);
   if (type === 'update') {
     const order = state.enquiries.find((entry) => entry.id === id);
     if (data.reply) (order.replies ??= []).push(data.reply);
-    else Object.assign(order, data);
+    else Object.assign(order, data, data.accepted ? { transporterId: account.id } : {});
   }
 }
 
@@ -108,9 +125,9 @@ function marketplaceCard(item) {
     photo.addEventListener('error', () => photo.remove(), { once: true });
     crop.append(photo);
   }
-  const saved = preferences.saved.includes(item.id);
+  const saved = preferences.saved.includes(account.id + ':' + item.id);
   const saveButton = button(saved ? '♥ Saved' : '♡ Save', () => {
-    preferences.saved = saved ? preferences.saved.filter((id) => id !== item.id) : [...preferences.saved, item.id];
+    preferences.saved = saved ? preferences.saved.filter((id) => id !== account.id + ':' + item.id) : [...preferences.saved, account.id + ':' + item.id];
     storePreferences();
     render();
     const replacement = [...document.querySelectorAll('.save-crop')].find((node) => node.dataset.item === item.id && node.getClientRects().length);
@@ -140,7 +157,9 @@ function summary(selector, metrics) {
 }
 
 function page() {
-  const name = ['market', 'saved', 'activity', 'sell'].find((id) => location.hash === '#' + id) ?? 'market';
+  const allowed = ['market', 'saved', 'activity', 'transport'];
+  if (account?.role === 'farmer') allowed.push('sell');
+  const name = allowed.find((id) => location.hash === '#' + id) ?? 'market';
   $('#market-view').hidden = name !== 'market';
   document.querySelectorAll('.page').forEach((section) => { section.hidden = section.id !== name; });
   document.querySelectorAll('[data-page]').forEach((link) => {
@@ -150,6 +169,7 @@ function page() {
 }
 
 function render() {
+  if (!account) return;
   const query = $('#search').value.trim().toLowerCase();
   const locationSelect = $('#location-filter');
   const locationValue = locationSelect.value;
@@ -178,11 +198,11 @@ function render() {
     }));
     $('#cards').append(empty);
   }
-  const saved = state.listings.filter((item) => preferences.saved.includes(item.id));
+  const saved = state.listings.filter((item) => preferences.saved.includes(account.id + ':' + item.id));
   $('#saved-cards').replaceChildren(...saved.map(marketplaceCard));
   if (!saved.length) $('#saved-cards').append(element('p', 'Save produce from the marketplace to see it here.', 'empty'));
 
-  const owned = state.listings.filter((item) => preferences.listings.includes(item.id) || (!shared && !samples.some((sample) => sample.id === item.id)));
+  const owned = state.listings.filter((item) => item.owner === account.id);
   const ownedIds = new Set(owned.map((listing) => listing.id));
   summary('#seller-summary', [['Listings', owned.length], ['Stock listed (kg)', Number(owned.reduce((total, listing) => total + listing.quantity, 0).toFixed(2))], ['Buyer enquiries', state.enquiries.filter((entry) => ownedIds.has(entry.listingId)).length]]);
   $('#seller-list').replaceChildren(...owned.map((item) => {
@@ -201,18 +221,19 @@ function render() {
   }));
   if (!owned.length) $('#seller-list').append(element('p', 'List your first harvest to manage it here.', 'empty'));
 
-  $('#count').textContent = state.enquiries.length ? '(' + state.enquiries.length + ')' : '';
-  const completed = state.enquiries.filter((entry) => entry.delivered).length;
-  summary('#order-summary', [['All orders', state.enquiries.length], ['Open orders', state.enquiries.length - completed], ['Delivered', completed]]);
+  const visible = state.enquiries.filter(canSeeOrder);
+  $('#count').textContent = visible.length ? '(' + visible.length + ')' : '';
+  const completed = visible.filter((entry) => entry.delivered).length;
+  summary('#order-summary', [['All orders', visible.length], ['Open orders', visible.length - completed], ['Delivered', completed]]);
   const orderFilter = $('#order-filter').value;
-  const orders = state.enquiries.filter((entry) => orderFilter === 'all' || (orderFilter === 'delivered' ? entry.delivered : !entry.delivered));
+  const orders = visible.filter((entry) => orderFilter === 'all' || (orderFilter === 'delivered' ? entry.delivered : !entry.delivered));
   $('#feed').replaceChildren(...orders.map((entry) => {
     const listing = state.listings.find((item) => item.id === entry.listingId);
     const card = element('article', '', 'entry');
     const stage = entry.delivered ? 'Delivered' : entry.collected ? 'In transit' : entry.accepted ? 'Pickup accepted' : entry.destination ? 'Pickup requested' : 'Buyer enquiry';
     const heading = element('div', '', 'entry-head');
     heading.append(element('h3', listing.produce), element('span', stage, 'badge'));
-    card.append(heading, element('p', entry.buyer + ' requested ' + entry.quantity + ' kg. ' + (entry.message ?? '')));
+    card.append(heading, element('p', account.role === 'transporter' ? entry.quantity + ' kg to transport' : entry.buyer + ' requested ' + entry.quantity + ' kg. ' + (entry.message ?? '')));
     if (entry.destination) {
       const route = element('div', '', 'route');
       for (const [label, value] of [['Pickup · ' + entry.date, listing.location], ['Delivery destination', entry.destination]]) {
@@ -224,13 +245,13 @@ function render() {
     }
     if (entry.accepted) card.append(element('p', 'Transporter: ' + entry.accepted, 'details'));
     const actions = element('div', '', 'actions');
-    if (!entry.delivered) {
+    if (!entry.delivered && account.role === 'transporter') {
       if (entry.collected) actions.append(button('Mark delivered', () => progress(entry, 'delivered')));
       else if (entry.accepted) actions.append(button('Mark collected', () => progress(entry, 'collected')));
-      else if (entry.destination) actions.append(button('Accept as transporter', () => accept(entry)));
-      else actions.append(button('Request pickup', () => pickup(entry)));
+      else if (entry.destination) actions.append(button('Accept pickup', () => accept(entry)));
     }
-    if (entry.replies?.length) {
+    if (!entry.destination && account.role !== 'transporter') actions.append(button('Request pickup', () => pickup(entry)));
+    if (entry.replies?.length && account.role !== 'transporter') {
       const thread = element('ul', '', 'thread');
       for (const reply of entry.replies) {
         const message = element('li');
@@ -239,11 +260,12 @@ function render() {
       }
       card.append(thread);
     }
-    actions.append(button('Add reply', () => reply(entry)));
+    if (account.role !== 'transporter') actions.append(button('Add reply', () => reply(entry)));
     card.append(actions);
     return card;
   }));
   if (!orders.length) $('#feed').append(element('p', 'No orders match this view.', 'empty'));
+  renderPools();
 }
 
 function open(title, label, action) {
@@ -282,9 +304,6 @@ function listProduce() {
     const { note, ...listing } = data;
     await save('Produce listing published.', { type: 'listing', data: { ...listing,
       id, quantity: Number(data.quantity), price: Number(data.price) } });
-    preferences.listings.push(id);
-    storePreferences();
-    render();
     location.hash = 'sell';
   });
   const note = field('note', 'Draft from a short note (optional)', {
@@ -300,7 +319,7 @@ function listProduce() {
       ? 'Review the suggested fields before publishing.' : 'Add a crop, weight in kg, location or USD price to your note.';
   }));
   field('produce', 'Produce', { maxLength: 70 });
-  field('seller', 'Grower or farm name', { maxLength: 70, required: false });
+  field('seller', 'Grower or farm name', { maxLength: 70, value: account.name, required: false });
   field('description', 'Listing details', { multiline: true, maxLength: 400, required: false });
   selectCategory();
   field('location', 'Pickup location', { maxLength: 80 });
@@ -327,18 +346,18 @@ function details(item) {
     element('p', money.format(item.price) + ' / kg', 'money'));
   if (item.seller) fields.append(element('p', 'Grower · ' + item.seller));
   if (item.description) fields.append(element('p', item.description));
-  $('#submit').disabled = item.quantity <= 0;
+  $('#submit').disabled = item.quantity <= 0 || account.role !== 'buyer';
   if (item.quantity <= 0) $('#submit').textContent = 'Out of stock';
+  else if (account.role !== 'buyer') $('#submit').textContent = 'Buyer account required to enquire';
   dialog.showModal();
 }
 
 function enquire(item) {
   open('Enquire about ' + item.produce, 'Send enquiry', async (data) => {
-    await save('Buyer enquiry sent.', { type: 'enquiry', data: { ...data, id: crypto.randomUUID(),
+    await save('Buyer enquiry sent.', { type: 'enquiry', data: { ...data, buyer: account.name, id: crypto.randomUUID(),
       listingId: item.id, quantity: Number(data.quantity) } });
     location.hash = 'activity';
   });
-  field('buyer', 'Buyer name', { maxLength: 70 });
   const quantity = field('quantity', 'Requested quantity (kg)', { type: 'number', min: '0.01', max: String(item.quantity), step: '0.01' });
   const estimate = element('p', 'Enter a quantity to estimate the produce subtotal.', 'details');
   estimate.setAttribute('aria-live', 'polite');
@@ -363,22 +382,21 @@ function pickup(entry) {
 }
 
 function accept(entry) {
-  open('Accept this pickup', 'Confirm acceptance', async (data) => {
-    await save('Pickup accepted by ' + data.transporter + '.', {
-      type: 'update', id: entry.id, data: { accepted: data.transporter },
+  open('Accept this pickup', 'Confirm acceptance', async () => {
+    await save('Pickup accepted by ' + account.name + '.', {
+      type: 'update', id: entry.id, data: { accepted: account.name },
     });
   });
-  field('transporter', 'Transporter name', { maxLength: 70 });
+  fields.append(element('p', 'You will be assigned as the transporter for this order.'));
   dialog.showModal();
 }
 
 function reply(entry) {
   open('Reply about this order', 'Send reply', async (data) => {
     await save('Reply added.', {
-      type: 'update', id: entry.id, data: { reply: { ...data, id: crypto.randomUUID() } },
+      type: 'update', id: entry.id, data: { reply: { ...data, author: account.name, id: crypto.randomUUID() } },
     });
   });
-  field('author', 'Your name', { maxLength: 70 });
   field('text', 'Reply', { multiline: true, maxLength: 500 });
   dialog.showModal();
 }
@@ -393,9 +411,126 @@ async function progress(entry, stage) {
   }
 }
 
+function renderPools() {
+  const trips = state.pools ?? [];
+  $('#pool-list').replaceChildren(...trips.map((trip) => {
+    const card = element('article', '', 'entry');
+    const total = Number(trip.loads.reduce((sum, load) => sum + load.weight, 0).toFixed(2));
+    const joined = trip.loads.some((load) => load.owner === account.id);
+    const heading = element('div', '', 'entry-head');
+    const stage = trip.delivered ? 'Delivered' : trip.collected ? 'In transit' : trip.transporter ? 'Transporter assigned' : 'Open for loads';
+    heading.append(element('h3', trip.origin + ' → ' + trip.destination), element('span', stage, 'badge'));
+    const parts = trip.quoteCents ? splitFare(trip.loads, trip.quoteCents) : null;
+    card.append(heading, element('p', trip.date + ' · ' + trip.loads.length + (trip.loads.length === 1 ? ' load · ' : ' loads · ') + total + ' kg combined'));
+    const loads = element('ul', '', 'pool-loads');
+    for (const [index, load] of trip.loads.entries()) {
+      const share = parts ? ' · ' + money.format(parts[index] / 100) + ' share' : '';
+      loads.append(element('li', load.farmer + ' · ' + load.goods + ' · ' + load.weight + ' kg' + share + (load.owner === account.id ? ' (your load)' : '')));
+    }
+    card.append(loads);
+    if (trip.transporter) card.append(element('p', trip.transporter.name + ' · ' + money.format(trip.quoteCents / 100) + ' total trip fare'));
+    if (account.role === 'farmer' && !joined && !trip.transporter) card.append(button('Add my load', () => poolForm('pool-join', trip)));
+    if (account.role === 'transporter' && !trip.transporter) card.append(button('Quote and accept trip', () => poolForm('pool-accept', trip)));
+    if (trip.transporter?.id === account.id && !trip.delivered) {
+      card.append(button(trip.collected ? 'Mark delivered' : 'Mark collected', async () => {
+        try {
+          await save('Trip updated.', { type: trip.collected ? 'pool-deliver' : 'pool-collect', id: trip.id, data: {} });
+        } catch (error) { announce(error.message); }
+      }));
+    }
+    return card;
+  }));
+  if (!trips.length) $('#pool-list').append(element('p', 'No shared pickups yet. New routes will appear here.', 'empty'));
+}
+
+function poolForm(type, trip) {
+  const create = type === 'pool-create';
+  const acceptTrip = type === 'pool-accept';
+  open(create ? 'Create a shared pickup' : acceptTrip ? 'Quote and accept trip' : 'Add a load to this trip',
+    create ? 'Publish pickup' : acceptTrip ? 'Confirm trip' : 'Add load', async (data) => {
+      await save('Shared pickup updated.', { type, id: trip?.id ?? crypto.randomUUID(), data });
+    });
+  if (create) {
+    field('origin', 'Shared pickup point', { maxLength: 80 });
+    field('destination', 'Delivery destination', { maxLength: 80 });
+    field('date', 'Pickup date', { type: 'date', min: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Harare' }).format(new Date()) });
+  }
+  if (acceptTrip) field('quote', 'Total trip fare (USD)', { type: 'number', min: '0.01', max: '100000', step: '0.01' });
+  else {
+    field('goods', 'Produce or goods', { maxLength: 100 });
+    field('weight', 'Load weight (kg)', { type: 'number', min: '0.01', max: '100000', step: '0.01' });
+  }
+  dialog.showModal();
+}
+
+async function showAccount(next) {
+  if (next && shared) state = await shared.read();
+  account = next;
+  $('#welcome').hidden = Boolean(account);
+  $('#app-header').hidden = !account;
+  $('#app-content').hidden = !account;
+  if (!account) return;
+  $('#account-label').textContent = account.name + ' · ' + titleCase(account.role);
+  const farmer = account.role === 'farmer';
+  $('[data-page="sell"]').hidden = !farmer;
+  $('#new-pool').hidden = !farmer;
+  page();
+  render();
+}
+
+function registration(role) {
+  open('Register as a ' + role, 'Create ' + role + ' account', async (data) => {
+    if (shared) {
+      const result = await shared.register({ ...data, role });
+      await showAccount(result.account);
+    } else if (demo) {
+      const next = { id: crypto.randomUUID(), role, name: data.name };
+      profiles.push(next);
+      localStorage.setItem(profileKey, JSON.stringify(profiles));
+      sessionStorage.setItem(sessionKey, next.id);
+      await showAccount(next);
+    }
+    location.hash = role === 'transporter' ? 'transport' : 'market';
+  });
+  field('name', role === 'farmer' ? 'Farm or grower name' : 'Name', { maxLength: 70, autocomplete: 'name' });
+  if (shared) {
+    field('email', 'Email address', { type: 'email', maxLength: 180, autocomplete: 'email' });
+    field('password', 'Password', { type: 'password', minLength: 12, maxLength: 128, autocomplete: 'new-password' });
+  }
+  dialog.showModal();
+}
+
+function login() {
+  if (shared) {
+    open('Sign in to AgriLink', 'Sign in', async (data) => {
+      const result = await shared.login(data);
+      await showAccount(result.account);
+    });
+    field('email', 'Email address', { type: 'email', autocomplete: 'email' });
+    field('password', 'Password', { type: 'password', autocomplete: 'current-password' });
+  } else {
+    if (!profiles.length) {
+      announce('Create a profile first.');
+      return;
+    }
+    open('Choose a demo profile', 'Continue', async (data) => {
+      const next = profiles.find((profile) => profile.id === data.profile);
+      sessionStorage.setItem(sessionKey, next.id);
+      await showAccount(next);
+    });
+    const label = element('label', 'Profile');
+    const select = document.createElement('select');
+    select.name = 'profile';
+    for (const profile of profiles) select.append(new Option(profile.name + ' · ' + titleCase(profile.role), profile.id));
+    label.append(select);
+    fields.append(label);
+  }
+  dialog.showModal();
+}
+
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  const data = Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, value.trim()]));
+  const data = Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, name === 'password' ? value : value.trim()]));
   if ([...form.elements].some((input) => input.required && !data[input.name])) {
     $('#form-error').textContent = 'Fill in all required fields.';
     return;
@@ -431,21 +566,43 @@ state.enquiries.forEach((entry) => { entry.id ??= crypto.randomUUID(); });
 for (const item of samples) {
   if (!state.listings.some((listing) => listing.id === item.id)) state.listings.push(item);
 }
+$('#new-pool').addEventListener('click', () => poolForm('pool-create'));
+$('#sign-in').addEventListener('click', login);
+$('#sign-out').addEventListener('click', async () => {
+  try {
+    if (shared) await shared.logout();
+    else sessionStorage.removeItem(sessionKey);
+    await showAccount(null);
+  } catch (error) { announce(error.message); }
+});
+
 try {
   shared = await connect();
   if (shared) {
-    state = shared.initial;
-    $('.notice').textContent = 'Shared marketplace · Orders and listings sync across devices.';
+    $('.notice').textContent = 'Shared marketplace · Listings, orders, and pickups sync across devices.';
+    await showAccount(shared.account);
     setInterval(async () => {
-      if (dialog.open || document.hidden) return;
+      if (!account || dialog.open || document.hidden) return;
+      const activeAccount = account;
       const updated = await shared.read().catch(() => null);
-      if (updated && JSON.stringify(updated) !== JSON.stringify(state)) {
+      if (account === activeAccount && updated && JSON.stringify(updated) !== JSON.stringify(state)) {
         state = updated;
         render();
       }
     }, 8000);
+  } else {
+    demo = true;
+    profiles = JSON.parse(localStorage.getItem(profileKey)) ?? [];
+    $('#auth-note').textContent = 'GitHub preview · Profiles and pickups are saved in this browser. No email or password is needed.';
+    await showAccount(profiles.find((profile) => profile.id === sessionStorage.getItem(sessionKey)) ?? null);
   }
+  const descriptions = ['List produce and join shared pickups.', 'Browse produce and contact growers.', 'Quote, collect and deliver loads.'];
+  $('#role-choices').replaceChildren(...roles.map((role, index) => {
+    const choice = button(titleCase(role), () => registration(role));
+    choice.append(element('small', descriptions[index]));
+    return choice;
+  }));
 } catch (error) {
   announce(error.message);
+  $('#sign-in').disabled = true;
 }
-render();

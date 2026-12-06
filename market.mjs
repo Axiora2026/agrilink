@@ -1,23 +1,28 @@
 export async function connect() {
-  const endpoint = new URL('./api/market', location.href);
-  async function request(options) {
-    const response = await fetch(endpoint, { cache: 'no-store', ...options });
-    const isJson = response.headers.get('content-type')?.includes('application/json');
-    if (!isJson && !options) return null;
-    if (!isJson) throw new Error('The marketplace is temporarily unavailable.');
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error ?? 'The marketplace is temporarily unavailable.');
-    return data;
+  const root = new URL('./api/', location.href);
+  async function request(path, data) {
+    const response = await fetch(new URL(path, root), {
+      cache: 'no-store',
+      ...(data === undefined ? {} : {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+      }),
+    });
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+      if (path === 'session') return null;
+      throw new Error('The marketplace is temporarily unavailable.');
+    }
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error ?? 'The marketplace is temporarily unavailable.');
+    return result;
   }
-  const initial = await request();
-  if (!initial) return null;
+  const session = await request('session');
+  if (!session) return null;
   return {
-    initial,
-    read: () => request(),
-    send: (change) => request({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(change),
-    }),
+    account: session.account,
+    register: (data) => request('register', data),
+    login: (data) => request('login', data),
+    logout: () => request('logout', {}),
+    read: () => request('market'),
+    send: (change) => request('market', change),
   };
 }

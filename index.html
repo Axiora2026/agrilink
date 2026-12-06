@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#153b2b"><title>AgriLink | Zimbabwe Produce Market</title>
+<link rel="stylesheet" href="style.css"><script type="module" src="app.mjs"></script>
+</head>
+<body>
+<header><div class="wrap bar"><a class="brand" href="#market">Agri<span>Link</span></a><nav aria-label="Main navigation"><a href="#market">Marketplace</a><a href="#activity">Activity <span id="count"></span></a></nav><button data-list>+ List produce</button></div></header>
+<main class="wrap">
+<section class="hero"><div><p class="eyebrow">ZIMBABWE PRODUCE MARKET</p><h1>From your farm<br>to the right buyer.</h1><p>List your harvest, connect with buyers, and arrange a pickup.</p><a class="button light" href="#market">Browse produce ↓</a></div><div class="harvest" aria-hidden="true">🌽</div></section>
+<p class="notice">Expo demo · Sample listings and activity stay in this browser.</p>
+<section id="market" aria-labelledby="market-title"><div class="section-head"><div><h2 id="market-title">Fresh on the market</h2><p>Find produce from growers across Zimbabwe.</p></div><input id="search" type="search" aria-label="Search produce or location" placeholder="Search produce or location"></div><div id="cards" class="grid"></div></section>
+<section id="activity" aria-labelledby="activity-title"><div class="section-head"><div><h2 id="activity-title">Activity</h2><p>Buyer enquiries and transport bookings.</p></div></div><div id="feed"></div></section>
+</main>
+<footer class="wrap"><strong>AgriLink</strong> · Connecting Farmers, Growing Africa</footer>
+<dialog id="dialog" aria-labelledby="dialog-title"><form id="form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" id="close" aria-label="Close">×</button></div><div id="fields"></div><p id="form-error" role="alert"></p><button id="submit"></button></form></dialog>
+<div id="status" role="status"></div>
+</body></html>

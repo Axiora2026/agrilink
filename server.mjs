@@ -17,7 +17,7 @@ const write = db.prepare('UPDATE marketplace SET payload = ? WHERE id = 1');
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
-  ['/harvest.webp', ['harvest.webp', 'image/webp']],
+  ...['harvest', ...samples.map((sample) => sample.id)].map((name) => ['/' + name + '.webp', [name + '.webp', 'image/webp']]),
   ...['app', 'listing', 'market', 'samples'].map((name) => ['/' + name + '.mjs', [name + '.mjs', 'text/javascript; charset=utf-8']]),
 ].map(([path, [file, type]]) => [path, [readFileSync(new URL(file, import.meta.url)), type]]));
 
@@ -54,9 +54,15 @@ function changeMarket(change) {
       if (!state.listings.some((listing) => listing.id === listingId)) {
         state.listings.unshift({
           id: listingId, produce: string(data.produce, 70), location: string(data.location, 80),
+          seller: string(data.seller ?? '', 70, 0), description: string(data.description ?? '', 400, 0),
           category: data.category, price: number(data.price, 1e6), quantity: number(data.quantity, 1e6),
         });
       }
+    } else if (type === 'edit-listing') {
+      const listing = state.listings.find((item) => item.id === orderId);
+      check(listing && !samples.some((sample) => sample.id === orderId), 'This listing cannot be edited.', 404);
+      listing.quantity = data.quantity === 0 ? 0 : number(data.quantity, 1e6);
+      listing.price = number(data.price, 1e6);
     } else if (type === 'enquiry') {
       const listing = state.listings.find((item) => item.id === data.listingId);
       check(listing, 'This listing is no longer available.', 404);

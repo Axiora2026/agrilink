@@ -2,18 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#153b2b"><title>AgriLink | Zimbabwe Produce Market</title>
+<meta name="theme-color" content="#18382a"><meta name="description" content="Discover local produce, sell your harvest and arrange farm pickups in Zimbabwe.">
+<title>AgriLink | Zimbabwe Produce Market</title>
 <link rel="stylesheet" href="style.css"><script type="module" src="app.mjs"></script>
 </head>
 <body>
-<header><div class="wrap bar"><a class="brand" href="#"><span class="brand-mark" aria-hidden="true">✿</span> Agri<span>Link</span></a><nav aria-label="Main navigation"><a href="#market">Marketplace</a><a href="#activity">Orders <span id="count"></span></a></nav><button data-list>+ List produce</button></div></header>
+<header class="top"><div class="wrap bar"><a class="brand" href="#market" aria-label="AgriLink home"><span class="brand-mark" aria-hidden="true">✿</span> AgriLink</a><nav aria-label="Main navigation"><a href="#market" data-page="market">Marketplace</a><a href="#saved" data-page="saved">Saved</a><a href="#activity" data-page="activity">Orders <span id="count"></span></a><a href="#sell" data-page="sell">Seller hub</a></nav><button data-list>+ List produce</button></div></header>
 <main class="wrap">
-<section class="hero"><div class="hero-copy"><p class="eyebrow">THE ZIMBABWE PRODUCE MARKET</p><h1>Good food.<br><em>Grown close.</em></h1><p>Buy directly from local growers or get your harvest listed and ready for pickup.</p><div class="actions"><a class="button light" href="#market">Explore marketplace</a><button class="outline" data-list>Sell your harvest</button></div></div></section>
-<p class="notice">Marketplace preview · Changes are saved on this device.</p>
-<section id="market" aria-labelledby="market-title"><div class="section-head"><div><h2 id="market-title">Explore produce</h2><p>Browse by crop or pickup location.</p></div><input id="search" type="search" aria-label="Search produce or location" placeholder="Search produce or location"></div><div class="filters" role="group" aria-label="Produce categories" id="filters"></div><p class="result-count" id="results" aria-live="polite"></p><div id="cards" class="grid"></div></section>
-<section id="activity" aria-labelledby="activity-title"><div class="section-head"><div><h2 id="activity-title">Orders &amp; pickups</h2><p>Follow an enquiry from first contact to delivery.</p></div></div><div id="feed"></div></section>
+<div id="market-view">
+<section class="hero" aria-labelledby="hero-title"><div class="hero-copy"><p class="eyebrow">ZIMBABWE PRODUCE MARKET</p><h1 id="hero-title">Fresh from<br><em>the farm.</em></h1><p>Buy from Zimbabwean growers, sell your harvest, and arrange pickup in one place.</p><form id="hero-search"><input type="search" id="hero-query" aria-label="Search the marketplace" placeholder="Try tomatoes or Chiredzi"><button class="light">Find produce</button></form></div></section>
+<section id="market" aria-labelledby="market-title"><div class="section-head"><div><h2 id="market-title">Browse produce</h2><p>Find what’s available and where to collect it.</p></div><div class="market-tools"><label class="sr-only" for="search">Search produce or location</label><input id="search" type="search" placeholder="Search listings"><label class="sr-only" for="sort">Sort produce</label><select id="sort"><option value="recent">Recommended</option><option value="low">Lowest price</option><option value="high">Highest price</option><option value="stock">Most stock</option></select></div></div><div class="market-layout"><aside class="sidebar"><h3>Categories</h3><div class="filters" role="group" aria-label="Produce categories" id="filters"></div><label for="location-filter">Pickup location</label><select id="location-filter"><option value="">All locations</option></select></aside><div><p class="result-count" id="results" aria-live="polite"></p><div id="cards" class="grid"></div></div></div></section>
+</div>
+<section id="saved" class="page" hidden aria-labelledby="saved-title"><div class="section-head"><div><h1 id="saved-title">Saved produce</h1><p>Keep listings handy while you compare what’s available.</p></div><a href="#market" class="button secondary">Browse marketplace</a></div><div id="saved-cards" class="grid"></div></section>
+<section id="activity" class="page" hidden aria-labelledby="activity-title"><div class="section-head"><div><h1 id="activity-title">Orders &amp; pickups</h1><p>Manage enquiries and follow each pickup to delivery.</p></div><label><span class="sr-only">Order status</span><select id="order-filter"><option value="all">All orders</option><option value="active">Open orders</option><option value="delivered">Delivered</option></select></label></div><div id="order-summary" class="stats"></div><div id="feed"></div></section>
+<section id="sell" class="page" hidden aria-labelledby="seller-title"><div class="section-head"><div><h1 id="seller-title">Seller hub</h1><p>Publish produce, manage stock, and respond to buyer enquiries.</p></div><button data-list>+ List produce</button></div><div id="seller-summary" class="stats"></div><div id="seller-list"></div></section>
 </main>
-<footer class="wrap"><strong>AgriLink</strong> · Connecting Farmers, Growing Africa</footer>
+<footer><div class="wrap footer"><a class="brand" href="#market"><span class="brand-mark" aria-hidden="true">✿</span> AgriLink</a><p class="notice">Marketplace preview · Changes are saved on this device.</p></div></footer>
 <dialog id="dialog" aria-labelledby="dialog-title"><form id="form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" id="close" aria-label="Close">×</button></div><div id="fields"></div><p id="form-error" role="alert"></p><button id="submit"></button></form></dialog>
 <div id="status" role="status"></div>
-</body></html>
+</body>
+</html>

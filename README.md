@@ -6,7 +6,7 @@ AgriLink connects farmers, buyers and transporters through a produce marketplace
 
 https://axiora2026.github.io/agrilink/
 
-The Pages version stores changes on the current device. It supports listing drafts from a small English and Shona crop vocabulary, marketplace search and categories, buyer enquiries, replies, pickup acceptance, collection and delivery. It runs without dependencies.
+The Pages version stores changes on the current device. It supports listing drafts from a small English and Shona crop vocabulary, listing photos and details, search and location filters, saved produce, a seller hub for stock and price updates, buyer enquiries with estimated subtotals, replies, pickup acceptance, collection and delivery. Saved listings and the seller hub’s listing shortcuts are device preferences. It runs without dependencies.
 
 ## Run a shared pilot
 

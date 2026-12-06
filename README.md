@@ -1,20 +1,22 @@
 # AgriLink
 
-AgriLink is a browser-based Expo prototype for Zimbabwe's produce market.
+AgriLink connects farmers, buyers and transporters through a produce marketplace and pickup workflow.
 
-## Run locally
+## Open the GitHub Pages preview
 
-Run `python3 -m http.server 8000` in this directory and open http://localhost:8000.
+https://axiora2026.github.io/agrilink/
 
-## Demo workflow
+The Pages version stores changes on the current device. It supports listing drafts from a small English and Shona crop vocabulary, marketplace search and categories, buyer enquiries, replies, pickup acceptance, collection and delivery. It runs without dependencies.
 
-1. Select **List produce** and try `80 kg hanyanisi ku Chiredzi for $0.85/kg`.
-2. Fill the listing from the note, check the fields and publish.
-3. Find the listing and submit a buyer enquiry.
-4. Open **Activity**, request a pickup and accept it as a transporter.
+## Run a shared pilot
 
-The listing assistant uses local rules for a small Shona and English crop vocabulary. Listings and activity are stored in one browser. The demo has no shared backend, authentication, CAIMEX integration, live tracking or payments.
+Use Node.js 24 or later. From the repository root, run `node server.mjs` and open http://localhost:8000. The server stores records in SQLite and syncs changes to open browsers. The default host is loopback.
 
-## GitHub Pages
+For an invited group, run the server behind an HTTPS reverse proxy with these environment settings:
 
-Publish the repository's main branch from the root directory in Settings → Pages. The prototype has no build step or dependencies.
+- `AGRILINK_HOST=0.0.0.0` if required by your hosting environment.
+- `PORT` as assigned by the host.
+- `AGRILINK_DB` pointing to a persistent volume.
+- `AGRILINK_ACCESS_CODE` set through the hosting service's environment settings to a secret of at least 16 characters. Participants sign in with username `agrilink` and the shared access code.
+
+The shared pilot uses one access group. All pilot members can view listings, enquiries, replies and delivery status. Use sample information until separate accounts, order-level permissions, and moderation are available. EcoCash, CAIMEX, live GPS, Agri Feed and Reels are future features.
